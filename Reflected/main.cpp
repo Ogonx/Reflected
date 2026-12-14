@@ -178,13 +178,14 @@ int main()
 
     unsigned int floorTexture = loadTexture("floor.jpg");
     unsigned int wallTexture = loadTexture("walls.jpg");
+    unsigned int tileTexture = loadTexture("tiles.jpg");
 
     std::vector<Room> rooms;
 
     Room roomA = makeRoom(glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(1.0f, 1.0f, 1.0f), floorTexture, wallTexture);
     rooms.push_back(roomA);
 
-    Room roomB = makeRoom(glm::vec3(0.0f, 0.0f, 60.0f), glm::vec3(1.0f, 2.0f, 1.0f), floorTexture, wallTexture);
+    Room roomB = makeRoom(glm::vec3(0.0f, 0.0f, 60.0f), glm::vec3(1.0f, 2.0f, 1.0f), tileTexture, wallTexture);
     roomB.lightColor = glm::vec3(0.35f, 0.35f, 0.4f);
     roomB.grainAmount = 0.08f;
     roomB.fogColor = glm::vec3(0.12f, 0.65f, 0.22f);
@@ -200,7 +201,7 @@ int main()
 
     std::vector<RoomMesh> meshes;
     for (int i = 0; i < (int)rooms.size(); i++)
-        meshes.push_back(createRoomMesh(rooms[i], i, portals, floorVAO, floorTexture, wallTexture));
+        meshes.push_back(createRoomMesh(rooms[i], i, portals, floorVAO, rooms[i].floorTexture, rooms[i].wallTexture));
 
     std::vector<unsigned int> portalVAOs;
     for (const Portal& p : portals)
