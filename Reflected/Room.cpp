@@ -4,6 +4,23 @@
 static const float HALF = 8.0f;
 static const float WALL_HEIGHT = 4.5f;
 
+Room makeRoom(glm::vec3 position, glm::vec3 size, unsigned int floorTexture, unsigned int wallTexture)
+{
+    Room r;
+    r.position = position;
+    r.roomSize = size;
+    r.lightPos = position + glm::vec3(0.0f, WALL_HEIGHT * size.y - 0.3f, 0.0f);
+    r.lightColor = glm::vec3(1.0f);
+    r.grainAmount = 0.0f;
+    r.floorTexture = floorTexture;
+    r.wallTexture = wallTexture;
+    r.walkSpeed = 5.0f;
+    r.fov = 90.0f;
+    r.fogColor = glm::vec3(0.0f);
+    r.fogDensity = 0.0f;
+    return r;
+}
+
 struct WallDef {
     glm::vec3 origin;
     glm::vec3 uAxis;
@@ -130,6 +147,8 @@ void drawRoom(Shader& shader, const Room& room, const RoomMesh& mesh, const glm:
     shader.setVec3("lightPos", glm::vec3(offset * glm::vec4(room.lightPos, 1.0f)));
     shader.setVec3("lightColor", room.lightColor);
     shader.setFloat("grainAmount", room.grainAmount);
+    shader.setVec3("fogColor", room.fogColor);
+    shader.setFloat("fogDensity", room.fogDensity);
     shader.setInt("useTexture", 1);
 
     glActiveTexture(GL_TEXTURE0);

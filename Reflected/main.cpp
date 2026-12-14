@@ -179,10 +179,17 @@ int main()
     unsigned int floorTexture = loadTexture("floor.jpg");
     unsigned int wallTexture = loadTexture("walls.jpg");
 
-    std::vector<Room> rooms = {
-        { glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(1.0f, 1.0f, 1.0f), glm::vec3(0.0f, 4.2f, 0.0f), glm::vec3(1.0f, 1.0f, 1.0f), 0.0f },
-        { glm::vec3(0.0f, 0.0f, 60.0f), glm::vec3(1.0f, 2.0f, 1.0f), glm::vec3(0.0f, 4.2f, 60.0f), glm::vec3(0.35f, 0.35f, 0.4f), 0.08f }
-    };
+    std::vector<Room> rooms;
+
+    Room roomA = makeRoom(glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(1.0f, 1.0f, 1.0f), floorTexture, wallTexture);
+    rooms.push_back(roomA);
+
+    Room roomB = makeRoom(glm::vec3(0.0f, 0.0f, 60.0f), glm::vec3(1.0f, 2.0f, 1.0f), floorTexture, wallTexture);
+    roomB.lightColor = glm::vec3(0.35f, 0.35f, 0.4f);
+    roomB.grainAmount = 0.08f;
+    roomB.fogColor = glm::vec3(0.12f, 0.65f, 0.22f);
+    roomB.fogDensity = 0.08f;
+    rooms.push_back(roomB);
 
     std::vector<Portal> portals = {
         { glm::vec3(8.0f, 0.0f, 0.0f), glm::vec3(-1.0f, 0.0f, 0.0f), 2.0f, 3.5f, 0, 1 },

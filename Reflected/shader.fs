@@ -3,6 +3,7 @@ in vec3 FragPos;
 in vec3 Normal;
 in vec3 TexPos;
 in vec3 TexNormal;
+in float ViewDepth;
 out vec4 FragColor;
 
 uniform vec3 lightPos;
@@ -11,6 +12,8 @@ uniform sampler2D texture1;
 uniform int useTexture;
 uniform float time;
 uniform float grainAmount;
+uniform vec3 fogColor;
+uniform float fogDensity;
 
 float rand(vec2 co)
 {
@@ -43,6 +46,9 @@ void main()
         baseColor = vec3(0.8, 0.8, 0.8);
 
     vec3 result = (ambient + diffuse) * baseColor;
+
+    float fog = clamp(1.0 - exp(-fogDensity * ViewDepth), 0.0, 1.0);
+    result = mix(result, fogColor, fog);
 
     float noise = rand(gl_FragCoord.xy + time);
     result += (noise - 0.5) * grainAmount;

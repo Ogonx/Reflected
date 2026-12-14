@@ -7,6 +7,7 @@ out vec3 FragPos;
 out vec3 Normal;
 out vec3 TexPos;
 out vec3 TexNormal;
+out float ViewDepth;
 
 uniform mat4 model;
 uniform mat4 roomModel;
@@ -20,4 +21,7 @@ void main()
     TexPos = vec3(roomModel * vec4(aPos, 1.0));
     TexNormal = aNormal;
     gl_Position = projection * view * model * vec4(aPos, 1.0);
+    vec4 viewPos = view * model * vec4(aPos, 1.0);
+    ViewDepth= -viewPos.z;
+    gl_Position = projection * viewPos;
 }
