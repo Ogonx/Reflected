@@ -14,6 +14,7 @@
 
 const unsigned int WIDTH = 1920;
 const unsigned int HEIGHT = 1080;
+const int MAX_PORTAL_DEPTH = 4;
 
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
@@ -116,6 +117,74 @@ glm::mat4 obliqueProjection(glm::mat4 proj, glm::vec4 clipPlane)
     return proj;
 }
 
+void drawPortalQuad(Shader& shader, unsigned int vao, const glm::mat4& view, const glm::mat4& proj)
+{
+    shader.setMat4("view", view);
+    shader.setMat4("projection", proj);
+    shader.setMat4("model", glm::mat4(1.0f));
+    glBindVertexArray(vao);
+    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+}
+
+void drawLevel(Shader& shader,
+    const std::vector<Room>& rooms,
+    const std::vector<Portal>& portals,
+    const std::vector<RoomMesh>& meshes,
+    const std::vector<unsigned int>& portalVAOs,
+    int roomIndex,
+    const glm::mat4& view,
+    const glm::mat4& proj,
+    const glm::mat4& baseProj,
+    int level)
+{
+    shader.setMat4("view", view);
+    shader.setMat4("projection", proj);
+
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+    glStencilFunc(GL_EQUAL, level, 0xFF);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+
+    drawRoom(shader, rooms[roomIndex], meshes[roomIndex]);
+
+    if (level >= MAX_PORTAL_DEPTH)
+        return;
+
+    for (int i = 0; i < (int)portals.size(); i++)
+    {
+        const Portal& p = portals[i];
+        if (p.room != roomIndex)
+            continue;
+
+        const Portal& exit = portals[p.linkedPortal];
+
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glDepthMask(GL_FALSE);
+        glEnable(GL_DEPTH_TEST);
+        glStencilFunc(GL_EQUAL, level, 0xFF);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
+        drawPortalQuad(shader, portalVAOs[i], view, proj);
+
+        glm::mat4 nextView = view * glm::inverse(portalTransform(p, exit));
+        glm::vec4 nextPlane = glm::transpose(glm::inverse(nextView)) * portalExitPlane(exit);
+        glm::mat4 nextProj = obliqueProjection(baseProj, nextPlane);
+
+        drawLevel(shader, rooms, portals, meshes, portalVAOs, exit.room, nextView, nextProj, baseProj, level + 1);
+
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_DEPTH_TEST);
+        glStencilFunc(GL_EQUAL, level + 1, 0xFF);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_DECR);
+        drawPortalQuad(shader, portalVAOs[i], view, proj);
+    }
+
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+}
+
 int main()
 {
     _chdir("D:\\Reflected\\Reflected");
@@ -194,9 +263,15 @@ int main()
     roomB.fov = 70.0f;
     rooms.push_back(roomB);
 
+    Room roomC = makeRoom(glm::vec3(100.0f, 0.0f, 0.0f), glm::vec3(1.0f, 1.0f, 1.0f), floorTexture, wallTexture);
+    roomC.lightColor = glm::vec3(1.0f, 0.7f, 0.4f);
+    rooms.push_back(roomC);
+
     std::vector<Portal> portals = {
-        { glm::vec3(8.0f, 0.0f, 0.0f), glm::vec3(-1.0f, 0.0f, 0.0f), 2.0f, 3.5f, 0, 1 },
-        { glm::vec3(0.0f, 0.0f, 52.0f), glm::vec3(0.0f, 0.0f, 1.0f), 2.0f, 3.5f, 1, 0 }
+        { glm::vec3(8.0f, 0.0f, 0.0f),   glm::vec3(-1.0f, 0.0f, 0.0f), 2.0f, 3.5f, 0, 1 },
+        { glm::vec3(0.0f, 0.0f, 52.0f),  glm::vec3(0.0f, 0.0f, 1.0f),  2.0f, 3.5f, 1, 0 },
+        { glm::vec3(-8.0f, 0.0f, 0.0f),  glm::vec3(1.0f, 0.0f, 0.0f),  2.0f, 3.5f, 0, 3 },
+        { glm::vec3(108.0f, 0.0f, 0.0f), glm::vec3(-1.0f, 0.0f, 0.0f), 2.0f, 3.5f, 2, 2 }
     };
 
     std::vector<RoomMesh> meshes;
@@ -218,62 +293,26 @@ int main()
         updateCollision(rooms, portals);
         camera.fov += (rooms[currentRoom].fov - camera.fov) * glm::min(1.0f, deltaTime * 2.0f);
 
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDepthMask(GL_TRUE);
+        glStencilMask(0xFF);
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClearStencil(0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
         glm::mat4 projection = glm::perspective(glm::radians(camera.fov), (float)WIDTH / HEIGHT, 0.1f, 100.0f);
         glm::mat4 view = glm::lookAt(camera.pos, camera.pos + camera.front, camera.up);
 
         roomShader.use();
-        roomShader.setMat4("projection", projection);
-        roomShader.setMat4("view", view);
-        roomShader.setVec3("viewPos", camera.pos);
         roomShader.setInt("texture1", 0);
         roomShader.setFloat("time", currentFrame);
 
-        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-        glDepthMask(GL_FALSE);
-        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
-        roomShader.setMat4("model", glm::mat4(1.0f));
-
-        for (int i = 0; i < (int)portals.size(); i++)
-        {
-            if (portals[i].room != currentRoom)
-                continue;
-
-            glStencilFunc(GL_ALWAYS, i + 1, 0xFF);
-            glBindVertexArray(portalVAOs[i]);
-            glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
-        }
-
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        glDepthMask(GL_TRUE);
-        glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
-
-        for (int i = 0; i < (int)portals.size(); i++)
-        {
-            const Portal& p = portals[i];
-            if (p.room != currentRoom)
-                continue;
-
-            const Portal& exit = portals[p.linkedPortal];
-            glm::mat4 throughPortal = portalTransform(p, exit);
-            glm::mat4 portalView = view * glm::inverse(throughPortal);
-
-            glStencilFunc(GL_EQUAL, i + 1, 0xFF);
-            roomShader.setMat4("view", portalView);
-
-            glm::vec4 viewPlane = glm::transpose(glm::inverse(portalView)) * portalExitPlane(exit);
-            roomShader.setMat4("projection", obliqueProjection(projection, viewPlane));
-
-            drawRoom(roomShader, rooms[exit.room], meshes[exit.room]);
-        }
+        drawLevel(roomShader, rooms, portals, meshes, portalVAOs, currentRoom, view, projection, projection, 0);
 
         roomShader.setMat4("view", view);
-
-        glStencilFunc(GL_EQUAL, 0, 0xFF);
         roomShader.setMat4("projection", projection);
-        drawRoom(roomShader, rooms[currentRoom], meshes[currentRoom]);
+        glStencilFunc(GL_EQUAL, 0, 0xFF);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
 
         for (const Portal& p : portals)
         {
