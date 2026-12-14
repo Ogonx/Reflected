@@ -25,13 +25,13 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height)
     glViewport(0, 0, width, height);
 }
 
-void processInput(GLFWwindow* window)
+void processInput(GLFWwindow* window, float speed)
 {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
 
-    const float cameraSpeed = 5.0f * deltaTime;
-    const float cameraSpeedS = 2.5f * deltaTime;
+    const float cameraSpeed = speed * deltaTime;
+    const float cameraSpeedS = speed / 2 * deltaTime;
 
     glm::vec3 front = camera.front;
     front.y = 0.0f;
@@ -189,6 +189,8 @@ int main()
     roomB.grainAmount = 0.08f;
     roomB.fogColor = glm::vec3(0.12f, 0.65f, 0.22f);
     roomB.fogDensity = 0.08f;
+    roomB.walkSpeed = 2.5f;
+    roomB.fov = 70.0f;
     rooms.push_back(roomB);
 
     std::vector<Portal> portals = {
@@ -210,9 +212,10 @@ int main()
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
 
-        processInput(window);
+        processInput(window, rooms[currentRoom].walkSpeed);
         updateRoom(portals);
         updateCollision(rooms, portals);
+        camera.fov += (rooms[currentRoom].fov - camera.fov) * glm::min(1.0f, deltaTime * 2.0f);
 
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
