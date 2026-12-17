@@ -1,6 +1,7 @@
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 #include <iostream>
+#include <string>
 #include <vector>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -14,12 +15,17 @@
 
 const unsigned int WIDTH = 1920;
 const unsigned int HEIGHT = 1080;
-const int MAX_PORTAL_DEPTH = 4;
+const int MAX_PORTAL_DEPTH = 6;
 
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
 int currentRoom = 0;
+int roomsDrawn = 0;
+
+struct ScreenRect {
+    float minX, minY, maxX, maxY;
+};
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height)
 {
@@ -117,6 +123,57 @@ glm::mat4 obliqueProjection(glm::mat4 proj, glm::vec4 clipPlane)
     return proj;
 }
 
+bool portalScreenRect(const Portal& p, const glm::mat4& viewProj, ScreenRect& rect)
+{
+    glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f);
+    glm::vec3 side = glm::normalize(glm::cross(p.normal, up));
+    glm::vec3 halfWidth = side * (p.width * 0.5f);
+
+    glm::vec3 corners[4] = {
+        p.pos - halfWidth,
+        p.pos + halfWidth,
+        p.pos + halfWidth + up * p.height,
+        p.pos - halfWidth + up * p.height
+    };
+
+    rect = { 1e9f, 1e9f, -1e9f, -1e9f };
+    int behind = 0;
+
+    for (const glm::vec3& c : corners)
+    {
+        glm::vec4 clip = viewProj * glm::vec4(c, 1.0f);
+        if (clip.w <= 0.001f)
+        {
+            behind++;
+            continue;
+        }
+
+        float x = clip.x / clip.w;
+        float y = clip.y / clip.w;
+        rect.minX = glm::min(rect.minX, x);
+        rect.minY = glm::min(rect.minY, y);
+        rect.maxX = glm::max(rect.maxX, x);
+        rect.maxY = glm::max(rect.maxY, y);
+    }
+
+    if (behind == 4)
+        return false;
+
+    if (behind > 0)
+        rect = { -1.0f, -1.0f, 1.0f, 1.0f };
+
+    return true;
+}
+
+bool intersectRect(const ScreenRect& a, const ScreenRect& b, ScreenRect& out)
+{
+    out.minX = glm::max(a.minX, b.minX);
+    out.minY = glm::max(a.minY, b.minY);
+    out.maxX = glm::min(a.maxX, b.maxX);
+    out.maxY = glm::min(a.maxY, b.maxY);
+    return out.minX < out.maxX && out.minY < out.maxY;
+}
+
 void drawPortalQuad(Shader& shader, unsigned int vao, const glm::mat4& view, const glm::mat4& proj)
 {
     shader.setMat4("view", view);
@@ -135,6 +192,7 @@ void drawLevel(Shader& shader,
     const glm::mat4& view,
     const glm::mat4& proj,
     const glm::mat4& baseProj,
+    const ScreenRect& visible,
     int level)
 {
     shader.setMat4("view", view);
@@ -147,14 +205,28 @@ void drawLevel(Shader& shader,
     glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
 
     drawRoom(shader, rooms[roomIndex], meshes[roomIndex]);
+    roomsDrawn++;
 
     if (level >= MAX_PORTAL_DEPTH)
         return;
+
+    glm::vec3 camPos = glm::vec3(glm::inverse(view)[3]);
+    glm::mat4 viewProj = baseProj * view;
 
     for (int i = 0; i < (int)portals.size(); i++)
     {
         const Portal& p = portals[i];
         if (p.room != roomIndex)
+            continue;
+
+        if (glm::dot(camPos - p.pos, p.normal) <= 0.0f)
+            continue;
+
+        ScreenRect portalRect;
+        ScreenRect childVisible;
+        if (!portalScreenRect(p, viewProj, portalRect))
+            continue;
+        if (!intersectRect(portalRect, visible, childVisible))
             continue;
 
         const Portal& exit = portals[p.linkedPortal];
@@ -170,7 +242,7 @@ void drawLevel(Shader& shader,
         glm::vec4 nextPlane = glm::transpose(glm::inverse(nextView)) * portalExitPlane(exit);
         glm::mat4 nextProj = obliqueProjection(baseProj, nextPlane);
 
-        drawLevel(shader, rooms, portals, meshes, portalVAOs, exit.room, nextView, nextProj, baseProj, level + 1);
+        drawLevel(shader, rooms, portals, meshes, portalVAOs, exit.room, nextView, nextProj, baseProj, childVisible, level + 1);
 
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
         glDepthMask(GL_FALSE);
@@ -265,13 +337,17 @@ int main()
 
     Room roomC = makeRoom(glm::vec3(100.0f, 0.0f, 0.0f), glm::vec3(1.0f, 1.0f, 1.0f), floorTexture, wallTexture);
     roomC.lightColor = glm::vec3(1.0f, 0.7f, 0.4f);
+    roomC.fogColor = glm::vec3(0.0f, 0.0f, 0.0f);
+    roomC.fogDensity = 0.04f;
     rooms.push_back(roomC);
 
     std::vector<Portal> portals = {
-        { glm::vec3(8.0f, 0.0f, 0.0f),   glm::vec3(-1.0f, 0.0f, 0.0f), 2.0f, 3.5f, 0, 1 },
-        { glm::vec3(0.0f, 0.0f, 52.0f),  glm::vec3(0.0f, 0.0f, 1.0f),  2.0f, 3.5f, 1, 0 },
-        { glm::vec3(-8.0f, 0.0f, 0.0f),  glm::vec3(1.0f, 0.0f, 0.0f),  2.0f, 3.5f, 0, 3 },
-        { glm::vec3(108.0f, 0.0f, 0.0f), glm::vec3(-1.0f, 0.0f, 0.0f), 2.0f, 3.5f, 2, 2 }
+        { glm::vec3(8.0f, 0.0f, 0.0f),    glm::vec3(-1.0f, 0.0f, 0.0f), 2.0f, 3.5f, 0, 1 },
+        { glm::vec3(0.0f, 0.0f, 52.0f),   glm::vec3(0.0f, 0.0f, 1.0f),  2.0f, 3.5f, 1, 0 },
+        { glm::vec3(-8.0f, 0.0f, 0.0f),   glm::vec3(1.0f, 0.0f, 0.0f),  2.0f, 3.5f, 0, 3 },
+        { glm::vec3(108.0f, 0.0f, 0.0f),  glm::vec3(-1.0f, 0.0f, 0.0f), 2.0f, 3.5f, 2, 2 },
+        { glm::vec3(100.0f, 0.0f, -8.0f), glm::vec3(0.0f, 0.0f, 1.0f),  2.0f, 3.5f, 2, 5 },
+        { glm::vec3(100.0f, 0.0f, 8.0f),  glm::vec3(0.0f, 0.0f, -1.0f), 2.0f, 3.5f, 2, 4 }
     };
 
     std::vector<RoomMesh> meshes;
@@ -281,6 +357,9 @@ int main()
     std::vector<unsigned int> portalVAOs;
     for (const Portal& p : portals)
         portalVAOs.push_back(createPortalVAO(p));
+
+    float fpsTimer = 0.0f;
+    int fpsFrames = 0;
 
     while (!glfwWindowShouldClose(window))
     {
@@ -307,7 +386,9 @@ int main()
         roomShader.setInt("texture1", 0);
         roomShader.setFloat("time", currentFrame);
 
-        drawLevel(roomShader, rooms, portals, meshes, portalVAOs, currentRoom, view, projection, projection, 0);
+        roomsDrawn = 0;
+        ScreenRect fullScreen = { -1.0f, -1.0f, 1.0f, 1.0f };
+        drawLevel(roomShader, rooms, portals, meshes, portalVAOs, currentRoom, view, projection, projection, fullScreen, 0);
 
         roomShader.setMat4("view", view);
         roomShader.setMat4("projection", projection);
@@ -322,6 +403,17 @@ int main()
                 glm::mat4 backThrough = glm::inverse(portalTransform(p, exit));
                 drawRoom(roomShader, rooms[exit.room], meshes[exit.room], backThrough);
             }
+        }
+
+        fpsFrames++;
+        fpsTimer += deltaTime;
+        if (fpsTimer >= 0.5f)
+        {
+            int fps = (int)(fpsFrames / fpsTimer);
+            std::string title = "Reflected | " + std::to_string(fps) + " fps | " + std::to_string(roomsDrawn) + " rooms drawn";
+            glfwSetWindowTitle(window, title.c_str());
+            fpsFrames = 0;
+            fpsTimer = 0.0f;
         }
 
         glfwSwapBuffers(window);
