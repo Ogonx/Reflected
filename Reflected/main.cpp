@@ -22,6 +22,7 @@ float lastFrame = 0.0f;
 
 int currentRoom = 0;
 int roomsDrawn = 0;
+bool doorSwapped = false;
 
 struct ScreenRect {
     float minX, minY, maxX, maxY;
@@ -101,6 +102,29 @@ void updateCollision(const std::vector<Room>& rooms, const std::vector<Portal>& 
     }
 
     camera.pos = clamped;
+}
+
+void updateDoorSwap(std::vector<Portal>& portals)
+{
+    if (doorSwapped || currentRoom != 2)
+        return;
+
+    glm::vec3 toDoor = portals[3].pos - camera.pos;
+    toDoor.y = 0.0f;
+    float distance = glm::length(toDoor);
+
+    if (distance < 5.0f)
+        return;
+
+    glm::vec3 look = camera.front;
+    look.y = 0.0f;
+    look = glm::normalize(look);
+
+    if (glm::dot(look, toDoor / distance) > 0.0f)
+        return;
+
+    portals[3].linkedPortal = 1;
+    doorSwapped = true;
 }
 
 glm::mat4 obliqueProjection(glm::mat4 proj, glm::vec4 clipPlane)
@@ -370,6 +394,7 @@ int main()
         processInput(window, rooms[currentRoom].walkSpeed);
         updateRoom(portals);
         updateCollision(rooms, portals);
+        updateDoorSwap(portals);
         camera.fov += (rooms[currentRoom].fov - camera.fov) * glm::min(1.0f, deltaTime * 2.0f);
 
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
