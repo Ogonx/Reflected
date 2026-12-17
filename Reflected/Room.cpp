@@ -1,4 +1,5 @@
 #include "Room.h"
+#include <algorithm>
 #include <glm/gtc/matrix_transform.hpp>
 
 static const float HALF = 8.0f;
@@ -27,6 +28,12 @@ struct WallDef {
     glm::vec3 normal;
 };
 
+struct Hole {
+    float min;
+    float max;
+    float top;
+};
+
 static void addQuad(std::vector<float>& verts, std::vector<unsigned int>& indices,
     glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 n)
 {
@@ -42,31 +49,38 @@ static glm::vec3 wallPoint(const WallDef& w, float u, float y)
     return w.origin + w.uAxis * u + glm::vec3(0.0f, y, 0.0f);
 }
 
-static void addWall(std::vector<float>& verts, std::vector<unsigned int>& indices, const WallDef& w,
-    bool hasHole, float holeMin, float holeMax, float holeTop)
+static void addWallPiece(std::vector<float>& verts, std::vector<unsigned int>& indices, const WallDef& w,
+    float uMin, float uMax, float yMin, float yMax)
 {
-    if (!hasHole)
+    addQuad(verts, indices,
+        wallPoint(w, uMin, yMin), wallPoint(w, uMax, yMin),
+        wallPoint(w, uMax, yMax), wallPoint(w, uMin, yMax), w.normal);
+}
+
+static void addWall(std::vector<float>& verts, std::vector<unsigned int>& indices, const WallDef& w,
+    std::vector<Hole> holes)
+{
+    std::sort(holes.begin(), holes.end(), [](const Hole& a, const Hole& b) { return a.min < b.min; });
+
+    float cursor = -HALF;
+
+    for (const Hole& h : holes)
     {
-        addQuad(verts, indices, wallPoint(w, -HALF, 0.0f), wallPoint(w, HALF, 0.0f),
-            wallPoint(w, HALF, WALL_HEIGHT), wallPoint(w, -HALF, WALL_HEIGHT), w.normal);
-        return;
+        float holeMin = glm::clamp(h.min, -HALF, HALF);
+        float holeMax = glm::clamp(h.max, -HALF, HALF);
+        float holeTop = glm::clamp(h.top, 0.0f, WALL_HEIGHT);
+
+        if (holeMin > cursor)
+            addWallPiece(verts, indices, w, cursor, holeMin, 0.0f, WALL_HEIGHT);
+
+        if (holeTop < WALL_HEIGHT)
+            addWallPiece(verts, indices, w, holeMin, holeMax, holeTop, WALL_HEIGHT);
+
+        cursor = glm::max(cursor, holeMax);
     }
 
-    holeMin = glm::clamp(holeMin, -HALF, HALF);
-    holeMax = glm::clamp(holeMax, -HALF, HALF);
-    holeTop = glm::clamp(holeTop, 0.0f, WALL_HEIGHT);
-
-    if (holeMin > -HALF)
-        addQuad(verts, indices, wallPoint(w, -HALF, 0.0f), wallPoint(w, holeMin, 0.0f),
-            wallPoint(w, holeMin, WALL_HEIGHT), wallPoint(w, -HALF, WALL_HEIGHT), w.normal);
-
-    if (holeMax < HALF)
-        addQuad(verts, indices, wallPoint(w, holeMax, 0.0f), wallPoint(w, HALF, 0.0f),
-            wallPoint(w, HALF, WALL_HEIGHT), wallPoint(w, holeMax, WALL_HEIGHT), w.normal);
-
-    if (holeTop < WALL_HEIGHT)
-        addQuad(verts, indices, wallPoint(w, holeMin, holeTop), wallPoint(w, holeMax, holeTop),
-            wallPoint(w, holeMax, WALL_HEIGHT), wallPoint(w, holeMin, WALL_HEIGHT), w.normal);
+    if (cursor < HALF)
+        addWallPiece(verts, indices, w, cursor, HALF, 0.0f, WALL_HEIGHT);
 }
 
 RoomMesh createRoomMesh(const Room& room, int roomIndex, const std::vector<Portal>& portals,
@@ -84,8 +98,7 @@ RoomMesh createRoomMesh(const Room& room, int roomIndex, const std::vector<Porta
 
     for (const WallDef& w : walls)
     {
-        bool hasHole = false;
-        float holeMin = 0.0f, holeMax = 0.0f, holeTop = 0.0f;
+        std::vector<Hole> holes;
 
         for (const Portal& p : portals)
         {
@@ -101,14 +114,10 @@ RoomMesh createRoomMesh(const Room& room, int roomIndex, const std::vector<Porta
             float centre = glm::dot(local, w.uAxis);
             float halfWidth = (p.width * 0.5f) / glm::dot(room.roomSize, w.uAxis);
 
-            holeMin = centre - halfWidth;
-            holeMax = centre + halfWidth;
-            holeTop = p.height / room.roomSize.y;
-            hasHole = true;
-            break;
+            holes.push_back({ centre - halfWidth, centre + halfWidth, p.height / room.roomSize.y });
         }
 
-        addWall(verts, indices, w, hasHole, holeMin, holeMax, holeTop);
+        addWall(verts, indices, w, holes);
     }
 
     addQuad(verts, indices,
@@ -142,7 +151,7 @@ void drawRoom(Shader& shader, const Room& room, const RoomMesh& mesh, const glm:
 {
     glm::mat4 roomMatrix = glm::scale(glm::translate(glm::mat4(1.0f), room.position), room.roomSize);
 
-    shader.setMat4("roomModel", glm::scale(glm::mat4(1.0f), room.roomSize));
+    shader.setMat4("roomModel", roomMatrix);
     shader.setMat4("model", offset * roomMatrix);
     shader.setVec3("lightPos", glm::vec3(offset * glm::vec4(room.lightPos, 1.0f)));
     shader.setVec3("lightColor", room.lightColor);

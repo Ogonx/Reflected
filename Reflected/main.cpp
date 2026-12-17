@@ -371,7 +371,9 @@ int main()
         { glm::vec3(-8.0f, 0.0f, 0.0f),   glm::vec3(1.0f, 0.0f, 0.0f),  2.0f, 3.5f, 0, 3 },
         { glm::vec3(108.0f, 0.0f, 0.0f),  glm::vec3(-1.0f, 0.0f, 0.0f), 2.0f, 3.5f, 2, 2 },
         { glm::vec3(100.0f, 0.0f, -8.0f), glm::vec3(0.0f, 0.0f, 1.0f),  2.0f, 3.5f, 2, 5 },
-        { glm::vec3(100.0f, 0.0f, 8.0f),  glm::vec3(0.0f, 0.0f, -1.0f), 2.0f, 3.5f, 2, 4 }
+        { glm::vec3(100.0f, 0.0f, 8.0f),  glm::vec3(0.0f, 0.0f, -1.0f), 2.0f, 3.5f, 2, 4 },
+        { glm::vec3(-3.0f, 0.0f, 8.0f), glm::vec3(0.0f, 0.0f, -1.0f), 2.0f, 3.5f, 0, 1 },
+        { glm::vec3(3.0f, 0.0f, 8.0f), glm::vec3(0.0f, 0.0f, -1.0f), 2.0f, 3.5f, 0, 3 }
     };
 
     std::vector<RoomMesh> meshes;
